@@ -116,10 +116,15 @@ const KANA_DIGRAPHS = {
     'ピャ': 'pya', 'ピュ': 'pyu', 'ピョ': 'pyo',
     'ファ': 'fa', 'フィ': 'fi', 'フェ': 'fe', 'フォ': 'fo', 'フュ': 'fyu',
     'ティ': 'ti', 'ディ': 'di', 'トゥ': 'tu', 'ドゥ': 'du',
-    'テュ': 'tyu', 'デュ': 'dyu',
+    'テュ': 'tyu', 'デュ': 'dyu', 'テャ': 'tya', 'テョ': 'tyo', 'デャ': 'dya', 'デョ': 'dyo',
     'ウィ': 'wi', 'ウェ': 'we', 'ウォ': 'wo',
-    'ヴァ': 'va', 'ヴィ': 'vi', 'ヴ': 'vu', 'ヴェ': 've', 'ヴォ': 'vo',
-    'シェ': 'she', 'ジェ': 'je', 'チェ': 'che', 'ツァ': 'tsa', 'ツィ': 'tsi', 'ツェ': 'tse', 'ツォ': 'tso',
+    'ヴァ': 'va', 'ヴィ': 'vi', 'ヴ': 'vu', 'ヴェ': 've', 'ヴォ': 'vo', 'ヴャ': 'vya', 'ヴュ': 'vyu', 'ヴョ': 'vyo',
+    'シェ': 'she', 'ジェ': 'je', 'チェ': 'che', 'ツァ': 'tsa', 'ツィ': 'tsi', 'ツェ': 'tse', 'ツォ': 'tso', 'ツュ': 'tsyu',
+    'フャ': 'fya', 'フョ': 'fyo', 'ホゥ': 'hu',
+    'イェ': 'ye', 'キェ': 'kye', 'ギェ': 'gye', 'ニェ': 'nye', 'ヒェ': 'hye', 'ビェ': 'bye', 'ピェ': 'pye', 'ミェ': 'mye', 'リェ': 'rye',
+    'クァ': 'kwa', 'クィ': 'kwi', 'クェ': 'kwe', 'クォ': 'kwo',
+    'グァ': 'gwa', 'グィ': 'gwi', 'グェ': 'gwe', 'グォ': 'gwo',
+    'スィ': 'si', 'ズィ': 'zi',
 };
 
 const KANA_SINGLES = {
@@ -139,10 +144,19 @@ const KANA_SINGLES = {
     'バ': 'ba', 'ビ': 'bi', 'ブ': 'bu', 'ベ': 'be', 'ボ': 'bo',
     'パ': 'pa', 'ピ': 'pi', 'プ': 'pu', 'ペ': 'pe', 'ポ': 'po',
     'ァ': 'a', 'ィ': 'i', 'ゥ': 'u', 'ェ': 'e', 'ォ': 'o',
-    'ャ': 'ya', 'ュ': 'yu', 'ョ': 'yo', 'ヮ': 'wa',
-    'ヴ': 'vu',
+    'ャ': 'ya', 'ュ': 'yu', 'ョ': 'yo', 'ヮ': 'wa', 'ヵ': 'ka', 'ヶ': 'ka',
+    'ヴ': 'vu', 'ヷ': 'va', 'ヸ': 'vi', 'ヹ': 've', 'ヺ': 'vo',
     '、': ', ', '。': '.', '「': '"', '」': '"', '『': '"', '』': '"',
     '（': '(', '）': ')', '・': ' ', '〜': '~', '！': '!', '？': '?',
+    '　': ' ', '…': '...', '―': '-',
+};
+
+const KANA_VOICED_MAP = {
+    'カ': 'ガ', 'キ': 'ギ', 'ク': 'グ', 'ケ': 'ゲ', 'コ': 'ゴ',
+    'サ': 'ザ', 'シ': 'ジ', 'ス': 'ズ', 'セ': 'ゼ', 'ソ': 'ゾ',
+    'タ': 'ダ', 'チ': 'ヂ', 'ツ': 'ヅ', 'テ': 'デ', 'ト': 'ド',
+    'ハ': 'バ', 'ヒ': 'ビ', 'フ': 'ブ', 'ヘ': 'ベ', 'ホ': 'ボ',
+    'ウ': 'ヴ',
 };
 
 function widenHalfwidthKatakana(text) {
@@ -180,10 +194,25 @@ export function kanaCharReadings(text) {
     const chars = [...widened];
     const readings = new Array(chars.length).fill('');
     let lastVowel = '';
+    let lastKanaRom = '';
+    let lastKatakana = '';
 
     for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const k1 = toKatakanaChar(ch);
+
+        // Iteration marks: ゝ/ヽ (unvoiced repeat), ゞ/ヾ (voiced repeat)
+        if (k1 === 'ゝ' || k1 === 'ヽ') {
+            readings[i] = lastKanaRom || '';
+            continue;
+        }
+        if (k1 === 'ゞ' || k1 === 'ヾ') {
+            const voicedK = KANA_VOICED_MAP[lastKatakana];
+            const voicedRom = voicedK ? (KANA_SINGLES[voicedK] || lastKanaRom) : lastKanaRom;
+            readings[i] = voicedRom || '';
+            lastKanaRom = voicedRom || lastKanaRom;
+            continue;
+        }
 
         if (k1 === 'ッ') {
             const nextRom = peekNextKanaRomaji(chars, i + 1);
@@ -210,9 +239,38 @@ export function kanaCharReadings(text) {
                 readings[i + 1] = '';
                 const v = rom.match(/[aeiou](?=[^a-z]*$)/i)?.[0];
                 if (v) lastVowel = v.toLowerCase();
+                lastKanaRom = rom;
+                lastKatakana = k2;
                 i++;
                 continue;
             }
+        }
+
+        if (k1 === 'ン') {
+            const nextRom = peekNextKanaRomaji(chars, i + 1);
+            if (/^[bmp]/i.test(nextRom)) {
+                readings[i] = 'm';
+            } else if (/^[aeiouy]/i.test(nextRom)) {
+                readings[i] = "n'";
+            } else {
+                readings[i] = 'n';
+            }
+            lastVowel = '';
+            lastKanaRom = readings[i];
+            lastKatakana = k1;
+            continue;
+        }
+
+        // Standalone particles は -> wa, へ -> e when bounded by whitespace or string edges
+        if ((ch === 'は' || ch === 'へ') &&
+            (i === 0 || /\s/.test(chars[i - 1])) &&
+            (i === chars.length - 1 || /\s/.test(chars[i + 1]))) {
+            const rom = ch === 'は' ? 'wa' : 'e';
+            readings[i] = rom;
+            lastVowel = ch === 'は' ? 'a' : 'e';
+            lastKanaRom = rom;
+            lastKatakana = k1;
+            continue;
         }
 
         if (KANA_SINGLES[k1] !== undefined) {
@@ -220,12 +278,17 @@ export function kanaCharReadings(text) {
             readings[i] = rom;
             const v = rom.match(/[aeiou](?=[^a-z]*$)/i)?.[0];
             if (v) lastVowel = v.toLowerCase();
-            else if (k1 === 'ン') lastVowel = '';
+            lastKanaRom = rom;
+            lastKatakana = k1;
             continue;
         }
 
         readings[i] = ch;
-        if (!/\s/.test(ch)) lastVowel = '';
+        if (!/\s/.test(ch)) {
+            lastVowel = '';
+            lastKanaRom = '';
+            lastKatakana = '';
+        }
     }
 
     return readings;
@@ -357,6 +420,7 @@ export function romanizeGreek(text) {
 const ROMANIZABLE_RE = /[\u3040-\u30FF\uFF61-\uFF9F\uAC00-\uD7AF\u0400-\u04FF\u0370-\u03FF\u1F00-\u1FFF]/;
 const HAS_HANGUL_RE = /[\uAC00-\uD7AF]/;
 const HAS_KANA_RE = /[\u3040-\u30FF\uFF61-\uFF9F]/;
+const HAS_JA_PUNCT_RE = /[、。「」『』（）・〜！？\u3000…―]/;
 const HAS_CYRILLIC_RE = /[\u0400-\u04FF]/;
 const HAS_GREEK_RE = /[\u0370-\u03FF\u1F00-\u1FFF]/;
 
@@ -375,10 +439,10 @@ function computeCombinedReadings(text, { isUkrainian = false } = {}) {
             if (HAS_HANGUL_RE.test(chars[i])) readings[i] = ko[i];
         }
     }
-    if (HAS_KANA_RE.test(widened)) {
+    if (HAS_KANA_RE.test(widened) || HAS_JA_PUNCT_RE.test(widened)) {
         const ja = kanaCharReadings(widened);
         for (let i = 0; i < chars.length; i++) {
-            if (HAS_KANA_RE.test(chars[i]) || chars[i] === 'ー') {
+            if (HAS_KANA_RE.test(chars[i]) || chars[i] === 'ー' || HAS_JA_PUNCT_RE.test(chars[i])) {
                 readings[i] = ja[i];
             }
         }
@@ -419,8 +483,19 @@ export function romanizeSingerName(name) {
 export function romanizeLine(line, options = {}) {
     if (!line || !line.text) return line;
 
-    // Preserve pre-existing TTML transliterations if already populated
+    // Preserve pre-existing TTML transliterations if already in Latin script
     if (line.romanizedText && line.romanizedText.trim()) {
+        if (!hasNonLatinRomanizable(line.romanizedText)) {
+            return line;
+        }
+        // If TTML transliteration still contains Kana/Hangul/Cyrillic/Greek, romanize it to Latin
+        line.romanizedText = romanizeText(line.romanizedText, options);
+        if (Array.isArray(line.romanizedWords) && line.romanizedWords.length > 0) {
+            line.romanizedWords = line.romanizedWords.map((w) => ({
+                ...w,
+                text: hasNonLatinRomanizable(w.text) ? (romanizeText(w.text, options) || w.text) : w.text,
+            }));
+        }
         return line;
     }
 

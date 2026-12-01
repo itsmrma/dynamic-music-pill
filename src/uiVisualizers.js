@@ -13,7 +13,7 @@ const CavaVisualizer = GObject.registerClass(
             super._init({ y_expand: true, x_align: Clutter.ActorAlign.FILL, y_align: Clutter.ActorAlign.FILL });
             this._settings = settings;
             this._isPopup = isPopup;
-            this._barCount = this._isPopup ? (this._settings.get_int('popup-visualizer-bars') || 10) : (this._settings.get_int('visualizer-bars') || 10);
+            this._barCount = this._isPopup ? (this._settings.get_int('popup-visualizer-bars') || 10) : (this._settings.get_int('visualizer-bars') || 4);
 
             this._prevHeights = new Array(this._barCount).fill(1);
             this._peakValues = new Array(this._barCount).fill(0);
@@ -43,7 +43,7 @@ const CavaVisualizer = GObject.registerClass(
         }
 
         _updateBarCount() {
-            let desiredBars = this._isPopup ? (this._settings.get_int('popup-visualizer-bars') || 10) : (this._settings.get_int('visualizer-bars') || 10);
+            let desiredBars = this._isPopup ? (this._settings.get_int('popup-visualizer-bars') || 10) : (this._settings.get_int('visualizer-bars') || 4);
             let desiredBw = this._isPopup ? (this._settings.get_int('popup-visualizer-bar-width') || 2) : (this._settings.get_int('visualizer-bar-width') || 2);
             let gap = 2;
             let barCount = desiredBars;
@@ -113,13 +113,12 @@ const CavaVisualizer = GObject.registerClass(
             let totalRaw = rawData.length;
 
             for (let i = 0; i < targetCount; i++) {
-                // Perceptual logarithmic frequency distribution matching musical octaves:
-                // Lower bars focus on bass/kick transients, higher bars span broader treble.
+                // Logarithmic input bins: distribute cleanly across targetCount bars (e.g. Bass, Low-Mid, High-Mid, Treble for 4 bars)
                 let tStart = i / targetCount;
                 let tEnd = (i + 1) / targetCount;
 
-                let start = Math.floor(Math.pow(tStart, 1.7) * totalRaw);
-                let end = Math.min(totalRaw, Math.ceil(Math.pow(tEnd, 1.7) * totalRaw));
+                let start = Math.floor(Math.pow(tStart, 1.15) * totalRaw);
+                let end = Math.min(totalRaw, Math.ceil(Math.pow(tEnd, 1.15) * totalRaw));
                 if (end <= start) end = start + 1;
 
                 let sum = 0, maxVal = 0, count = 0;
@@ -431,8 +430,9 @@ export const WaveformVisualizer = GObject.registerClass(
         }
 
         setMode(m) {
-            if (m === 3 && !GLib.find_program_in_path('cava')) {
-                Main.notify('Dynamic Music Pill', _('Please install "cava" for real-time mode.'));
+            const hasRealTimeBackend = GLib.find_program_in_path('cava') || GLib.find_program_in_path('parec');
+            if (m === 3 && !hasRealTimeBackend) {
+                Main.notify('Dynamic Music Pill', _('Please install "cava" or "parec" for real-time mode.'));
                 m = 2;
             }
 

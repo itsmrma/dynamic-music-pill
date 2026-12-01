@@ -131,8 +131,28 @@ function scoreQualifierCompatibility(rawTitle, rawAlbum, candTitle, candAlbum) {
 
 function ensureWordDurationFloor(lines) {
   if (!Array.isArray(lines)) return;
-  for (const line of lines) {
+  const clampLastWordBeforeNextLine = (words, lineTime, nextLineTime) => {
+    if (!Array.isArray(words) || words.length === 0) return;
+    const lastIdx = words.length - 1;
+    const lastW = words[lastIdx];
+    if (typeof nextLineTime === "number" && nextLineTime > lineTime) {
+      const minGapMs = 90;
+      const maxLastTime = nextLineTime - minGapMs;
+      if (lastW.time > maxLastTime) {
+        const prevFloor = lastIdx > 0 ? (words[lastIdx - 1].time + 30) : lineTime;
+        if (maxLastTime >= prevFloor) {
+          lastW.time = maxLastTime;
+        } else if (lastW.time >= nextLineTime && prevFloor < nextLineTime) {
+          lastW.time = Math.floor((prevFloor + nextLineTime) / 2);
+        }
+      }
+    }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const nextTime = (i + 1 < lines.length) ? lines[i + 1].time : null;
     if (Array.isArray(line.words) && line.words.length > 0) {
+      clampLastWordBeforeNextLine(line.words, line.time, nextTime);
       const lastW = line.words[line.words.length - 1];
       const spanSec = (lastW.time + (lastW.duration || 0.2) * 1000 - line.time) / 1000;
       if (spanSec > (line.duration || 0)) {
@@ -140,6 +160,7 @@ function ensureWordDurationFloor(lines) {
       }
     }
     if (Array.isArray(line.romanizedWords) && line.romanizedWords.length > 0) {
+      clampLastWordBeforeNextLine(line.romanizedWords, line.time, nextTime);
       const lastRw = line.romanizedWords[line.romanizedWords.length - 1];
       const spanSec = (lastRw.time + (lastRw.duration || 0.2) * 1000 - line.time) / 1000;
       if (spanSec > (line.duration || 0)) {

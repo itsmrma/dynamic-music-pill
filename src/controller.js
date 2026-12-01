@@ -1337,6 +1337,11 @@ export class MusicController {
                     if (keys.Volume !== undefined) {
                         if (Date.now() - (p._pendingMprisVolTime || 0) > 350) {
                             p._pendingMprisVol = undefined;
+                            const v = keys.Volume instanceof GLib.Variant ? keys.Volume.unpack() : keys.Volume;
+                            if (typeof v === 'number' && Number.isFinite(v)) {
+                                p._lastSyncedMprisVol = Math.max(0, Math.min(1, v));
+                                p._userSetMprisVol = undefined;
+                            }
                         }
                     }
 
@@ -1360,7 +1365,11 @@ export class MusicController {
                                 p._lastPosition = 0;
                                 p._lastPositionTime = Date.now();
                                 p._lastTrackId = trackId;
+                                p._trackJustChanged = true;
                                 trackChanged = true;
+                                if (this._settings && this._settings.get_boolean('use-mpris-app-volume')) {
+                                    this._syncMprisVolume(p);
+                                }
                             }
                         }
 
@@ -1817,7 +1826,7 @@ export class MusicController {
 
     _startLyricsTimer() {
         if (this._lyricsTimerId) return;
-        this._lyricsTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+        this._lyricsTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
             this._onLyricsTick();
             return GLib.SOURCE_CONTINUE;
         });
@@ -1887,19 +1896,22 @@ export class MusicController {
         if (!this._lastPositionSync || now - this._lastPositionSync > 1000) {
             this._lastPositionSync = now;
             this._syncPosition(active);
+            if (this._settings && this._settings.get_boolean('use-mpris-app-volume')) {
+                this._syncMprisVolume(active);
+            }
         }
 
         // Stale position detection for KDE Connect / GS Connect
         let cachedPos = active._lastPosition || 0;
         if (cachedPos === (this._lastLyricPosition || 0)) {
-            this._stalePositionCount = (this._stalePositionCount || 0) + 1;
+            if (!this._lastLyricPositionChangeTime) this._lastLyricPositionChangeTime = now;
         } else {
-            this._stalePositionCount = 0;
+            this._lastLyricPositionChangeTime = now;
             this._lastLyricPosition = cachedPos;
         }
 
-        // If position hasn't changed for ~3 seconds (15 ticks × 200ms), hide lyrics
-        if (this._stalePositionCount > 15) {
+        // If position hasn't changed for ~3 seconds, hide lyrics
+        if (this._lastLyricPositionChangeTime && (now - this._lastLyricPositionChangeTime > 3000)) {
             this._pills().forEach(p => p.setLyric(null));
             return;
         }
@@ -2804,13 +2816,65 @@ export class MusicController {
         return { stream: fallback, mixer };
     }
 
+    _syncMprisVolume(player, onDone = null) {
+        if (!player || !this._connection || player._mprisVolumeUnsupported) return;
+        if (typeof player._pendingMprisVol === 'number' && (Date.now() - (player._pendingMprisVolTime || 0)) < 500) {
+            return;
+        }
+        this._connection.call(
+            player._busName,
+            '/org/mpris/MediaPlayer2',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'Volume']),
+            null, Gio.DBusCallFlags.NONE, -1, null,
+            (conn, asyncRes) => {
+                let result;
+                try {
+                    result = conn.call_finish(asyncRes);
+                } catch {
+                    return;
+                }
+                if (!result) return;
+                const volVariant = result.deep_unpack()[0];
+                const rawVal = volVariant instanceof GLib.Variant ? volVariant.unpack() : volVariant;
+                if (typeof rawVal !== 'number' || !Number.isFinite(rawVal)) return;
+                const clamped = Math.max(0, Math.min(1, rawVal));
+
+                // If the user explicitly set a volume via our app and the player reverted on track change,
+                // keep the user-chosen volume instead of snapping back.
+                if (player._trackJustChanged &&
+                    typeof player._userSetMprisVol === 'number' &&
+                    Math.abs(clamped - player._userSetMprisVol) > 0.02) {
+                    player._trackJustChanged = false;
+                    this._setMprisVolume(player, player._userSetMprisVol);
+                    if (onDone) onDone(player._userSetMprisVol);
+                    return;
+                }
+                if (!player._trackJustChanged &&
+                    typeof player._lastSyncedMprisVol === 'number' &&
+                    Math.abs(clamped - player._lastSyncedMprisVol) > 0.02) {
+                    player._userSetMprisVol = undefined;
+                }
+                player._trackJustChanged = false;
+                player._lastSyncedMprisVol = clamped;
+                try {
+                    player.set_cached_property('Volume', new GLib.Variant('d', clamped));
+                } catch { /* ignore */ }
+                if (onDone) onDone(clamped);
+            }
+        );
+    }
+
     _getMprisVolume(player) {
         if (!player || player._mprisVolumeUnsupported) return null;
         if (typeof player._pendingMprisVol === 'number' && (Date.now() - (player._pendingMprisVolTime || 0)) < 400) {
             return player._pendingMprisVol;
         }
         const v = player.get_cached_property('Volume');
-        if (v === null || v === undefined) return null;
+        if (v === null || v === undefined) {
+            return typeof player._lastSyncedMprisVol === 'number' ? player._lastSyncedMprisVol : null;
+        }
         const val = v.unpack();
         return (typeof val === 'number' && Number.isFinite(val)) ? Math.max(0, Math.min(1, val)) : null;
     }
@@ -2820,6 +2884,11 @@ export class MusicController {
         const clamped = Math.max(0, Math.min(1, vol));
         player._pendingMprisVol = clamped;
         player._pendingMprisVolTime = Date.now();
+        player._userSetMprisVol = clamped;
+        player._lastSyncedMprisVol = clamped;
+        try {
+            player.set_cached_property('Volume', new GLib.Variant('d', clamped));
+        } catch { /* ignore */ }
         this._connection.call(
             player._busName,
             '/org/mpris/MediaPlayer2',

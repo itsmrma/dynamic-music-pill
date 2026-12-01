@@ -2179,13 +2179,13 @@ export default class DynamicMusicPrefs extends ExtensionPreferences {
                 _('Off (Disabled)'),
                 _('Wave (Smooth)'),
                 _('Beat (Jumpy)'),
-                _('Real-Time (Cava needed)'),
+                _('Real-Time (Audio Spectrum)'),
             ],
         });
         lookGroup.add(visRow);
 
         const cavaNote = new Gtk.Label({
-            label: _("Note: 'Real-Time' mode requires the 'cava' package to be installed on your Linux system."),
+            label: _("Note: 'Real-Time' mode uses built-in PipeWire/PulseAudio spectrum analysis (or 'cava' if installed)."),
             wrap: true,
             xalign: 0,
             css_classes: ['dim-label'],

@@ -474,7 +474,7 @@
       <summary>Game Mode</summary>
     </key>
     <key name="visualizer-style" type="i">
-      <default>2</default>
+      <default>3</default>
       <range min="0" max="3"/>
     </key>
     <key name="border-radius" type="i">

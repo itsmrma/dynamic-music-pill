@@ -1697,7 +1697,7 @@ export const ExpandedPlayer = GObject.registerClass(
 
             this._loadLyricsForCurrentTrack(page, lyricsWidget);
 
-            this._lyricsTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+            this._lyricsTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
                 if (page !== this._currentSubPage || !page.get_parent()) {
                     this._lyricsTimerId = null;
                     return GLib.SOURCE_REMOVE;
@@ -1993,6 +1993,15 @@ export const ExpandedPlayer = GObject.registerClass(
                         mprisPlayer.connectObject('g-properties-changed', (_proxy, changed) => {
                             if (changed.deep_unpack().Volume !== undefined) syncFromStream();
                         }, subpage);
+                        this._controller._syncMprisVolume(mprisPlayer, syncFromStream);
+                        const volPollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                            if (!subpage.get_parent() || !sliderBg.get_parent()) return GLib.SOURCE_REMOVE;
+                            if (!sliderBg._drag) {
+                                this._controller._syncMprisVolume(mprisPlayer, syncFromStream);
+                            }
+                            return GLib.SOURCE_CONTINUE;
+                        });
+                        subpage.connect('destroy', () => { GLib.Source.remove(volPollId); });
                     } else {
                         stream.connectObject('notify::volume', syncFromStream, subpage);
                         stream.connectObject('notify::is-muted', syncFromStream, subpage);
